@@ -1,0 +1,23 @@
+{
+  "worker": { "name": "api-status", "databaseName": "api-status-db" },
+  "pages": [{ "title": "API status", "groups": ["core"] }],
+  "monitors": [
+    {
+      "id": "api",
+      "name": "API",
+      "group": "core",
+      "url": "https://api.example.com/health",
+      "intervalMinutes": 1,
+      "failureThreshold": 2,
+      "expect": { "status": 200, "json": { "ok": true } }
+    }
+  ],
+  "alerts": [
+    {
+      "id": "ops",
+      "adapter": "discord",
+      "url": "${DISCORD_OPS_URL}",
+      "monitors": ["api"]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "worker": { "name": "harbor-status", "databaseName": "harbor-status-db" },
+  "pages": [
+    {
+      "host": "status.example.com",
+      "title": "Harbor",
+      "siteUrl": "https://example.com",
+      "groups": ["app", "shared"]
+    },
+    {
+      "host": "status.example.org",
+      "title": "Harbor Developers",
+      "siteUrl": "https://example.org",
+      "groups": ["developers", "shared"]
+    }
+  ],
+  "monitors": [
+    {
+      "id": "dashboard",
+      "name": "Dashboard",
+      "group": "app",
+      "url": "https://app.example.com/",
+      "method": "HEAD"
+    },
+    {
+      "id": "api",
+      "name": "Public API",
+      "group": "developers",
+      "url": "https://api.example.org/health",
+      "intervalMinutes": 1,
+      "expect": { "status": 200, "json": { "ok": true } }
+    },
+    {
+      "id": "auth",
+      "name": "Sign-in",
+      "group": "shared",
+      "url": "https://auth.example.com/health",
+      "expect": { "status": 200, "bodyContains": "ready" }
+    }
+  ]
+}

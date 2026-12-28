@@ -1,0 +1,12 @@
+{
+  "worker": { "name": "personal-status", "databaseName": "personal-status-db" },
+  "pages": [{ "title": "My site", "siteUrl": "https://example.com", "groups": ["site"] }],
+  "monitors": [
+    {
+      "id": "homepage",
+      "name": "Website",
+      "group": "site",
+      "url": "https://example.com/"
+    }
+  ]
+}

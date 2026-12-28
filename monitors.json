@@ -1,0 +1,39 @@
+{
+  "$schema": "./monitors.schema.json",
+  "worker": {
+    "name": "fyr-status-monitor",
+    "databaseName": "fyr-db"
+  },
+  "defaults": {
+    "intervalMinutes": 5,
+    "timeoutMs": 8000,
+    "failureThreshold": 2,
+    "userAgent": "fyr-monitor/1.0"
+  },
+  "pages": [
+    {
+      "title": "Example",
+      "siteUrl": "https://1.1.1.1",
+      "groups": ["core"]
+    }
+  ],
+  "monitors": [
+    {
+      "id": "cloudflare-edge",
+      "name": "Edge Trace",
+      "description": "Cloudflare 1.1.1.1 edge trace endpoint",
+      "group": "core",
+      "url": "https://1.1.1.1/cdn-cgi/trace",
+      "expect": { "status": 200, "bodyContains": "h=1.1.1.1" }
+    },
+    {
+      "id": "cloudflare-doh",
+      "name": "DNS-over-HTTPS",
+      "description": "Public Cloudflare DoH JSON resolver",
+      "group": "core",
+      "url": "https://cloudflare-dns.com/dns-query?name=cloudflare.com&type=A",
+      "headers": { "accept": "application/dns-json" },
+      "expect": { "status": 200, "json": { "Status": 0 } }
+    }
+  ]
+}

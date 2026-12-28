@@ -1,0 +1,18 @@
+name: Feature request
+description: Propose a focused improvement that fits Fyr's zero-dependency design.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to solve that Fyr does not handle today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: Keep in mind Fyr stays zero-runtime-dependency, single-Worker + D1, and single-HTML without client polling.
+    validations:
+      required: true

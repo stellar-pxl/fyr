@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 274 108" role="img" aria-labelledby="name">
+  <title id="name">fyr</title>
+  <style>
+    .word { fill: #101417 }
+    @media (prefers-color-scheme: dark) { .word { fill: #f3f4f6 } }
+  </style>
+  <rect x="1" y="5" width="96" height="96" rx="24" fill="#101417" stroke="#30363b" stroke-width="2"/>
+  <g stroke="#32d74b" stroke-width="6" stroke-linecap="round">
+    <path d="M14 25v26m10-22v18m10-14v10M64 33v10m10-14v18m10-22v26"/>
+  </g>
+  <rect x="43" y="32" width="12" height="12" rx="3" fill="#82ff92"/>
+  <path fill="#f3f4f6" d="M36 27l13-10 13 10zm0 22h26v6h-3l1 7-23 10 2-17h-3zm1 29 24-10 2 15H35z"/>
+  <g class="word">
+    <path d="M125 83V45h-10V32h10v-3c0-15 9-23 25-23h10v14h-8c-7 0-10 3-10 10v2h16v13h-16v38z"/>
+    <path d="M163 32h18l12 33 12-33h18l-22 55c-5 13-12 18-25 18h-7V91h6c5 0 8-2 10-7l1-2z"/>
+    <path d="M228 83V32h16v9c4-7 10-10 19-10h5v16h-7c-11 0-16 5-16 16v20z"/>
+  </g>
+</svg>

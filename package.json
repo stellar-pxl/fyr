@@ -1,0 +1,50 @@
+{
+  "name": "fyr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight status pages on Cloudflare Workers + D1, configured with one monitors.json.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stellar-pxl/fyr.git"
+  },
+  "homepage": "https://github.com/stellar-pxl/fyr#readme",
+  "bugs": {
+    "url": "https://github.com/stellar-pxl/fyr/issues"
+  },
+  "keywords": [
+    "status-page",
+    "uptime",
+    "monitoring",
+    "cloudflare-workers",
+    "d1"
+  ],
+  "packageManager": "pnpm@12.4.2",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "prepare:local": "node scripts/prepare.ts --local",
+    "dev": "node scripts/dev.ts",
+    "deploy": "node scripts/deploy.ts",
+    "bench": "node scripts/bench.ts",
+    "lint": "biome check --error-on-warnings",
+    "fix": "biome check --write",
+    "typecheck": "tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "node --test 'test/**/*.test.ts'",
+    "test:browser": "node --test test/client.browser.ts",
+    "test:coverage:src": "node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=95 'test/*.test.ts'",
+    "test:coverage:cli": "node --test --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-lines=95 'test/cli/*.test.ts'",
+    "test:coverage": "pnpm test:coverage:src && pnpm test:coverage:cli",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.2",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@types/node": "^26.6.5",
+    "playwright-core": "1.66.0",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.171.1"
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fyr monitors configuration",
+  "description": "Configuration for fyr status pages, HTTP monitors, and optional alerts.",
+  "type": "object",
+  "required": ["worker", "pages", "monitors"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "worker": {
+      "type": "object",
+      "description": "Cloudflare Worker and D1 database names.",
+      "required": ["name", "databaseName"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Cloudflare Worker name.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "databaseName": {
+          "type": "string",
+          "description": "Cloudflare D1 database name (auto-created on deploy if missing).",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+        },
+        "pruneHistory": {
+          "type": "boolean",
+          "default": false,
+          "description": "Permanently remove daily totals older than the 90-day display window. Disabled by default."
+        }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "description": "Default probe settings inherited by all monitors.",
+      "additionalProperties": false,
+      "properties": {
+        "intervalMinutes": {
+          "type": "integer",
+          "description": "Check interval in minutes.",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "description": "HTTP probe timeout in milliseconds.",
+          "minimum": 500,
+          "maximum": 30000
+        },
+        "failureThreshold": {
+          "type": "integer",
+          "description": "Consecutive failed checks required before marking down.",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "userAgent": {
+          "type": "string",
+          "description": "Default User-Agent header sent with probes and alerts.",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "description": "Status pages served by the Worker.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["title", "groups"],
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Custom domain on an active Cloudflare zone. Omit on at most one page to serve on workers.dev.",
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$"
+          },
+          "title": {
+            "type": "string",
+            "description": "Display title shown in the page header and <title>.",
+            "pattern": "\\S"
+          },
+          "siteUrl": {
+            "type": "string",
+            "description": "Optional link to the primary site shown below the title.",
+            "format": "uri",
+            "pattern": "^https?://"
+          },
+          "template": {
+            "type": "string",
+            "description": "Registered template name from src/templates/index.ts (defaults to \"default\").",
+            "pattern": "\\S"
+          },
+          "groups": {
+            "type": "array",
+            "description": "Monitor group names displayed on this page.",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          }
+        }
+      }
+    },
+    "monitors": {
+      "type": "array",
+      "description": "HTTP endpoints probed on the Worker cron schedule.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "group", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable unique identifier stored in D1.",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "name": { "type": "string", "pattern": "\\S" },
+          "description": { "type": "string", "pattern": "\\S" },
+          "group": {
+            "type": "string",
+            "description": "Pages that list this group display the monitor. Monitors in unlisted groups still run and can send alerts.",
+            "pattern": "\\S"
+          },
+          "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+          "method": { "type": "string", "enum": ["GET", "HEAD"] },
+          "intervalMinutes": {
+            "type": "integer",
+            "description": "Check interval in minutes.",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "description": "HTTP probe timeout in milliseconds.",
+            "minimum": 500,
+            "maximum": 30000
+          },
+          "failureThreshold": {
+            "type": "integer",
+            "description": "Consecutive failed checks required before marking down.",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "followRedirects": {
+            "type": "boolean",
+            "description": "Follow up to 5 HTTP redirects (defaults to false)."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+              "bodyContains": { "type": "string", "pattern": "\\S" },
+              "json": { "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    "alerts": {
+      "type": "array",
+      "description": "Optional outage and recovery alert targets.",
+      "items": {
+        "type": "object",
+        "required": ["id", "adapter", "url", "monitors"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+          "adapter": { "type": "string", "enum": ["webhook", "slack", "discord"] },
+          "url": {
+            "type": "string",
+            "description": "Worker secret placeholder such as \"${SLACK_OPS_URL}\".",
+            "pattern": "^\\$\\{[A-Z][A-Z0-9_]{0,63}\\}$"
+          },
+          "monitors": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" }
+          }
+        }
+      }
+    }
+  }
+}

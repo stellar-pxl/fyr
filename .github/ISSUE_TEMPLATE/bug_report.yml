@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a bug in Fyr monitoring, status pages, alerts, or CLI.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the unexpected behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Minimal monitors.json snippet (strip any secrets/URLs) and commands to reproduce.
+      placeholder: |
+        1. Configure monitors.json with ...
+        2. Run `pnpm dev` and `curl http://localhost:8787/__scheduled`
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Node.js, pnpm, Wrangler version, and whether this occurred locally or on Cloudflare.
+      placeholder: "Node 26.x, pnpm 12.x, Wrangler 4.x, Cloudflare production"
+    validations:
+      required: true
