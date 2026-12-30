@@ -6,8 +6,10 @@ import { makeMonitor } from "./helpers.ts";
 describe("runProbe", () => {
   it("succeeds on matching status, nested JSON objects, and JSON arrays", async () => {
     let seenUa: string | null = null;
+    let seenCache: RequestInit["cache"];
     const fakeFetch: FetchLike = async (_input, init) => {
       seenUa = new Headers(init?.headers).get("user-agent");
+      seenCache = init?.cache;
       return Response.json(
         { ok: true, tags: ["edge", "d1"], checks: { database: { ok: true } } },
         { status: 200 },
@@ -32,6 +34,7 @@ describe("runProbe", () => {
     );
 
     assert.equal(seenUa, "fyr-monitor/1.0");
+    assert.equal(seenCache, "no-store");
     assert.equal(result.ok, true);
     assert.equal(result.statusCode, 200);
     assert.equal(result.latencyMs, 42);
@@ -249,10 +252,20 @@ describe("runProbe", () => {
 
   it("follows redirects when opted in, stripping custom headers cross-origin and enforcing hop/target safety", async () => {
     // Same-origin hop preserves custom headers; cross-origin hop strips them and keeps them stripped
-    const seen: { url: string; headers: Headers; signal: AbortSignal | null | undefined }[] = [];
+    const seen: {
+      url: string;
+      headers: Headers;
+      signal: AbortSignal | null | undefined;
+      cache: RequestInit["cache"];
+    }[] = [];
     const chainFetch: FetchLike = async (input, init) => {
       const url = String(input);
-      seen.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
+      seen.push({
+        url,
+        headers: new Headers(init?.headers),
+        signal: init?.signal,
+        cache: init?.cache,
+      });
       if (url === "https://example.com/start") {
         return new Response("", { status: 301, headers: { location: "/same-origin" } });
       }
@@ -292,6 +305,7 @@ describe("runProbe", () => {
     // Bouncing back to origin after cross-origin hop must not re-attach stripped headers
     assert.equal(seen[3]?.headers.get("x-api-key"), null);
     assert.equal(seen[0]?.signal, seen[3]?.signal);
+    assert.ok(seen.every((hop) => hop.cache === "no-store"));
 
     // Redirect without Location header stops and is checked against expect.status
     const missingLocation = await runProbe(

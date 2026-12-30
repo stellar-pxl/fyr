@@ -99,13 +99,15 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 export function computeCacheTtlSeconds(view: StatusPageView, nowMs = view.generatedAt): number {
+  let ttl: number;
   if (view.overallStatus === "unknown" || view.nextCheckAt === null) {
-    return 0;
+    ttl = MIN_CACHE_TTL_SECONDS;
+  } else {
+    const cadenceSeconds = Math.max(MIN_CACHE_TTL_SECONDS, view.cadenceMinutes * 60);
+    const deadlineMs = view.nextCheckAt + CACHE_CRON_BUFFER_MS;
+    const remainingSeconds = Math.ceil((deadlineMs - nowMs) / 1000);
+    ttl = Math.max(MIN_CACHE_TTL_SECONDS, Math.min(cadenceSeconds, remainingSeconds));
   }
-  const cadenceSeconds = Math.max(MIN_CACHE_TTL_SECONDS, view.cadenceMinutes * 60);
-  const deadlineMs = view.nextCheckAt + CACHE_CRON_BUFFER_MS;
-  const remainingSeconds = Math.ceil((deadlineMs - nowMs) / 1000);
-  const ttl = Math.max(MIN_CACHE_TTL_SECONDS, Math.min(cadenceSeconds, remainingSeconds));
   // The rolling history changes at midnight even when no check is due.
   const midnight = new Date(view.generatedAt).setUTCHours(24, 0, 0, 0);
   return Math.max(0, Math.min(ttl, Math.floor((midnight - nowMs) / 1000)));
@@ -182,14 +184,17 @@ async function loadPageView(
   defaultIntervalMinutes: number,
   now: () => number,
   db: Database,
+  serviceMonitor?: MonitorConfig,
 ): Promise<StatusPageView> {
   const nowMs = now();
   const dayKeys = buildDayKeys(nowMs, WINDOW_DAYS);
-  const snapshot = await loadPageSnapshot(db, entry.monitorIds, dayKeys[0] ?? "");
+  const monitors = serviceMonitor ? [serviceMonitor] : entry.monitors;
+  const monitorIds = serviceMonitor ? [serviceMonitor.id] : entry.monitorIds;
+  const snapshot = await loadPageSnapshot(db, monitorIds, dayKeys[0] ?? "");
   return buildStatusPageView({
     page: entry.page,
     host: resolvedHost,
-    monitors: entry.monitors,
+    monitors,
     snapshot,
     iconUrl: entry.iconUrl,
     nowMs,
@@ -331,7 +336,9 @@ export function createWorker(deps: WorkerDependencies): WorkerHandler {
 
     const { entry, isLiveHost } = resolved;
     const serviceId = kind === "badge" ? url.searchParams.get("service") : null;
-    if (serviceId !== null && !entry.monitorIds.includes(serviceId)) {
+    const serviceMonitor =
+      serviceId !== null ? entry.monitors.find((monitor) => monitor.id === serviceId) : undefined;
+    if (serviceId !== null && !serviceMonitor) {
       return textErrorResponse(404, "Unknown service", isHead);
     }
 
@@ -361,6 +368,7 @@ export function createWorker(deps: WorkerDependencies): WorkerHandler {
           config.defaults.intervalMinutes,
           now,
           env.DB,
+          serviceMonitor,
         );
       } else {
         [view, assetHashes] = await Promise.all([

@@ -97,6 +97,7 @@ function toBucket(day: DayTotals): DayBucket {
 function summarizeService(
   days: readonly DayBucket[],
   totalChecks: number,
+  upChecks: number,
   state: MonitorStateRow | undefined,
   stale: boolean,
 ): string {
@@ -104,13 +105,19 @@ function summarizeService(
     if (stale) return "NO RECENT CHECKS";
     return state ? "AWAITING CONFIRMATION" : "AWAITING FIRST CHECK";
   }
+  if (!stale && state && state.status !== "up" && state.status !== "down" && upChecks === 0) {
+    return "AWAITING CONFIRMATION";
+  }
   const incidentDays = days.filter((d) => d.status === "down" || d.status === "degraded");
   if (incidentDays.length === 0) {
     return `${totalChecks} SUCCESSFUL CHECK${totalChecks === 1 ? "" : "S"}`;
   }
   const last = incidentDays[incidentDays.length - 1];
   if (incidentDays.length === 1 && last) {
-    return `1 ${last.status === "down" ? "OUTAGE" : "BRIEF DEGRADATION"} · ${last.label}`;
+    if (last.status === "down") {
+      return `${last.downChecks} FAILED CHECK${last.downChecks === 1 ? "" : "S"} · ${last.label}`;
+    }
+    return `1 BRIEF DEGRADATION · ${last.label}`;
   }
   return `${incidentDays.length} INCIDENT DAYS · LAST ${last?.label ?? ""}`.trim();
 }
@@ -172,7 +179,7 @@ function buildServiceEntry(
     avgLatencyMs: avgMs(latencySum, totalChecks),
     lastLatencyMs: state ? state.last_latency_ms : null,
     lastCheckedAt: state ? state.last_checked_at : null,
-    summary: summarizeService(days, totalChecks, state, stale),
+    summary: summarizeService(days, totalChecks, upChecks, state, stale),
     days,
   };
   return {

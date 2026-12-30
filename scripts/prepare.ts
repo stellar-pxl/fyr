@@ -100,6 +100,7 @@ export function buildWranglerConfig(
     name: config.worker.name,
     main: "../src/index.ts",
     compatibility_date: "2026-11-26",
+    compatibility_flags: ["global_fetch_strictly_public"],
     workers_dev: config.pages.some((page) => page.host === undefined),
     preview_urls: false,
     assets: { directory: "./assets", run_worker_first: ["/", "/api/*", "/badge.svg"] },

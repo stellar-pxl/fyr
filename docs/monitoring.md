@@ -8,6 +8,7 @@ The defaults are a `GET` every five minutes, an eight-second timeout, HTTP 200, 
 - `GET` can also require a literal `expect.bodyContains` match or a JSON object in `expect.json`. Extra object fields are allowed. Arrays must match in length and order. Body checks read at most 512 KiB.
 - `HEAD` checks the status code only.
 - A timeout, network error, or unmet expectation counts as a failed probe.
+- Probes send `cache: "no-store"`, which bypasses Cloudflare's cache for origins not hosted on Cloudflare and sends `Cache-Control: no-cache` and `Pragma: no-cache` upstream. Deployed Workers also enable `global_fetch_strictly_public` so same-zone checks pass through Cloudflare's public edge (WAF, Access, and Worker routes) rather than reaching the origin directly. Because sites proxied through Cloudflare (including your own zone) or behind another CDN may still serve cached responses, point monitors at an uncached health endpoint.
 
 Redirects are off by default. With `followRedirects` enabled, Fyr follows up to five hops and drops custom headers when the origin changes.
 
@@ -20,11 +21,11 @@ With the default threshold, four consecutive probes might look like this.
 | Probe          | Service status | Recorded in history | Alert    |
 | -------------- | -------------- | ------------------- | -------- |
 | Success        | Active         | Up                  | None     |
-| First failure  | Active         | Excluded            | None     |
+| First failure  | Active         | Down                | None     |
 | Second failure | Down           | Down                | Outage   |
 | Success        | Active         | Up                  | Recovery |
 
-The result is **2 of 3 recorded checks up**, or **66.67%**. The first failure never gets added back. Further failures while down count toward downtime. A service that starts with a single failure stays pending until it succeeds or reaches its threshold.
+The result is **2 of 4 recorded checks up**, or **50.00%**. Every accepted failure is recorded in uptime history so flaky endpoints cannot appear 100% healthy, while `failureThreshold` controls when the service badge turns **Down** and when outage alerts fire. A service that starts with a single failure stays pending until it succeeds or reaches its threshold.
 
 After two full intervals without a new check, a previously checked service becomes **Overdue**. Its API status is `unknown` with `stale: true`. Missing checks add no samples and trigger no alerts. If a previously healthy service fails its first probe after a gap, it stays pending until a probe succeeds or the outage threshold is reached.
 
@@ -43,7 +44,7 @@ The time since the last check updates while the page is open. Refresh the page t
 
 **Combined uptime** divides successful checks by all recorded checks across the page. A service checked every minute contributes more samples than one checked hourly. With no samples, the page shows a dash. If any check was down, rounding cannot turn the result into 100%.
 
-**Latency** measures elapsed time from the start of the probe through the configured checks. The page average includes successful checks and confirmed failures, including timeouts. Fyr divides the total milliseconds by the number of recorded checks. The number beside a service is its most recent recorded latency, hidden when overdue.
+**Latency** measures elapsed time from the start of the probe through the configured checks. The page average includes all recorded checks, including failed probes and timeouts. Fyr divides the total milliseconds by the number of recorded checks. The number beside a service is its most recent confirmed latency, hidden when overdue or pending.
 
 **History** shows 90 days on desktop and the most recent 30 on narrow screens. Hover, tap, or focus a chart and use the arrow keys to inspect a day. Home and End jump to the first and last visible days.
 
@@ -54,7 +55,7 @@ The time since the last check updates while the page is open. Refresh the page t
 | Red        | Fewer than 95% passed.                       |
 | Gray       | No samples.                                  |
 
-The combined chart uses the worst recorded service color each day, even when the combined percentage is high. A day with several outages counts as one incident day.
+The combined chart uses the worst recorded service color each day, even when the combined percentage is high. A day with failed checks counts as one incident day.
 
 ## Alert delivery
 

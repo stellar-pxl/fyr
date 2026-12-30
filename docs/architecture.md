@@ -36,9 +36,9 @@ The [dispatcher](../src/alerts/dispatch.ts) delivers queued alerts separately fr
 The hostname selects a page. Its groups select monitors in configuration order. The Worker reads their states and daily totals in batches, then [builds one view](../src/view.ts) for every response.
 - `GET /` renders HTML with inline CSS and JavaScript plus OpenGraph and Twitter metadata reflecting live status. The Content Security Policy uses SHA-256 hashes for inline assets. The page makes no background requests for updates.
 - `GET /api/status` returns the [same data as JSON](../src/status.ts), including the 90-day history. Public responses allow cross-origin reads and include `X-Robots-Tag: noindex`.
-- `GET /badge.svg` renders a [sandboxed SVG status pill](../src/badge.ts) for the page or a single configured service (`?service=<monitor-id>`), with the same edge cache lifetime and cross-origin headers.
+- `GET /badge.svg` renders a [sandboxed SVG status pill](../src/badge.ts) for the page or a single configured service (`?service=<monitor-id>`), with the same edge cache lifetime and cross-origin headers. Single-service badges query D1 only for that monitor.
 
-Live responses can be cached at the edge until shortly after the earliest check is due, up to the fastest monitor interval. The usual 15-second minimum yields to UTC midnight, when the history window changes. Local previews and pages with unknown overall status use `no-store`.
+Live responses can be cached at the edge until shortly after the earliest check is due, up to the fastest monitor interval. Pages with unknown overall status (before the first check or when overdue) use the 15-second minimum TTL instead of bypassing cache completely, and all TTLs still yield to UTC midnight when the history window changes. Local previews and 503 responses use `no-store`. Each uncached page view reads up to 91 D1 rows per monitor (1 state row plus up to 90 daily totals), and Cloudflare's Cache API is scoped per datacenter (a custom domain is recommended for reliable edge caching).
 
 ## Customization
 

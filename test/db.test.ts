@@ -65,7 +65,7 @@ describe("D1 SQL repository", () => {
     assert.equal(snap.states.get("alpha-api")?.status, "up");
     assert.equal(consecutiveFailures(raw, MONITOR.id), 1);
     assert.equal(snap.states.get("alpha-api")?.last_latency_ms, 30);
-    assert.equal(snap.dailyStats.get("alpha-api")?.[0]?.down_checks, 0);
+    assert.equal(snap.dailyStats.get("alpha-api")?.[0]?.down_checks, 1);
 
     await recordCheckResults(
       db,
@@ -85,7 +85,7 @@ describe("D1 SQL repository", () => {
     snap = await loadPageSnapshot(db, ["alpha-api"], day);
     assert.equal(snap.states.get("alpha-api")?.status, "down");
     assert.equal(consecutiveFailures(raw, MONITOR.id), 2);
-    assert.equal(snap.dailyStats.get("alpha-api")?.[0]?.down_checks, 1);
+    assert.equal(snap.dailyStats.get("alpha-api")?.[0]?.down_checks, 2);
 
     // Raising failureThreshold mid-outage still keeps status down and records daily_stats
     await recordCheckResults(
@@ -105,7 +105,7 @@ describe("D1 SQL repository", () => {
     snap = await loadPageSnapshot(db, ["alpha-api"], day);
     assert.equal(snap.states.get("alpha-api")?.status, "down");
     assert.equal(snap.states.get("alpha-api")?.last_latency_ms, 150);
-    assert.equal(snap.dailyStats.get("alpha-api")?.[0]?.down_checks, 2);
+    assert.equal(snap.dailyStats.get("alpha-api")?.[0]?.down_checks, 3);
 
     // Out-of-order older result must not overwrite newer monitor_state or mutate daily_stats
     await recordCheckResults(
@@ -286,7 +286,9 @@ describe("D1 SQL repository", () => {
     await record(4, true);
     await record(5, true);
     const snapshot = await loadPageSnapshot(db, [MONITOR.id], utcDayKey(TEST_NOW));
-    assert.equal(snapshot.dailyStats.get(MONITOR.id)?.[0]?.total_checks, 5);
+    assert.equal(snapshot.dailyStats.get(MONITOR.id)?.[0]?.total_checks, 6);
+    assert.equal(snapshot.dailyStats.get(MONITOR.id)?.[0]?.up_checks, 3);
+    assert.equal(snapshot.dailyStats.get(MONITOR.id)?.[0]?.down_checks, 3);
 
     const now = TEST_NOW + 5 * step;
     const down = await claimAlerts(db, destinations, now);
@@ -484,7 +486,8 @@ describe("D1 SQL repository", () => {
     const snapshot = await loadPageSnapshot(db, [monitor.id], utcDayKey(TEST_NOW));
     assert.equal(consecutiveFailures(raw, monitor.id), 1);
     assert.equal(snapshot.states.get(monitor.id)?.last_latency_ms, 30);
-    assert.equal(snapshot.dailyStats.get(monitor.id)?.[0]?.total_checks, 1);
+    assert.equal(snapshot.dailyStats.get(monitor.id)?.[0]?.total_checks, 2);
+    assert.equal(snapshot.dailyStats.get(monitor.id)?.[0]?.down_checks, 1);
     assert.deepEqual(await claimAlerts(db, destinations, TEST_NOW + 2 * step), []);
     await save(2, 2 * step, false);
     await save(1, 2 * step + 1_000, true);
@@ -492,5 +495,27 @@ describe("D1 SQL repository", () => {
     assert.equal(alerts.length, 1);
     assert.equal(alerts[0]?.status, "down");
     assert.equal(alerts[0]?.consecutiveFailures, 2);
+  });
+
+  it("records alternating below-threshold failures in daily history without triggering false outages or alerts", async (t) => {
+    const { db, raw } = createMemorySqlDatabase();
+    t.after(() => raw.close());
+    const destinations = [makeAlert({ monitors: [MONITOR.id] })];
+    const subscriptions = indexSubscriptions(destinations);
+
+    for (let tick = 0; tick < 6; tick++) {
+      await recordCheckResults(db, [MONITOR], [result(MONITOR.id, tick, tick % 2 === 0)], {
+        scheduledTime: TEST_NOW + tick * step,
+        subscriptions,
+      });
+    }
+
+    const snap = await loadPageSnapshot(db, [MONITOR.id], utcDayKey(TEST_NOW));
+    assert.equal(snap.states.get(MONITOR.id)?.status, "up");
+    assert.equal(consecutiveFailures(raw, MONITOR.id), 1);
+    assert.equal(snap.dailyStats.get(MONITOR.id)?.[0]?.total_checks, 6);
+    assert.equal(snap.dailyStats.get(MONITOR.id)?.[0]?.up_checks, 3);
+    assert.equal(snap.dailyStats.get(MONITOR.id)?.[0]?.down_checks, 3);
+    assert.deepEqual(await claimAlerts(db, destinations, TEST_NOW + 6 * step), []);
   });
 });

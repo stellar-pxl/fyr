@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { after, before, it, type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 import { type Browser, chromium } from "playwright-core";
+import { createWrangler } from "../scripts/cloudflare.ts";
 import { parseConfig } from "../src/config.ts";
 import { listTemplateNames } from "../src/templates/index.ts";
-import { createWorker } from "../src/worker.ts";
+import { createWorker, type WorkerHandler } from "../src/worker.ts";
 import { createMemorySqlDatabase, makeMonitor, makePage, TEST_NOW } from "./helpers.ts";
+
+const ROOT_DIR = resolve(import.meta.dirname, "..");
 
 const STATUS_URL = "https://status.example.com/";
 const TODAY = "NOV 27 · 99.0% UP · 99/100 CHECKS · 35 MS";
@@ -18,7 +25,19 @@ after(async () => browser?.close());
 
 async function openPage(
   t: TestContext,
-  { template = "default", width = 980, pending = false, js = true } = {},
+  {
+    template = "default",
+    width = 980,
+    pending = false,
+    js = true,
+    worker: customWorker,
+  }: {
+    template?: string;
+    width?: number;
+    pending?: boolean;
+    js?: boolean;
+    worker?: WorkerHandler;
+  } = {},
 ) {
   const { db, raw } = createMemorySqlDatabase();
   t.after(() => raw.close());
@@ -31,12 +50,17 @@ async function openPage(
     raw.exec(`INSERT INTO daily_stats (monitor_id, day, total_checks, up_checks, down_checks, latency_sum_ms)
       VALUES ('api', '2026-11-27', 100, 99, 1, 3500)`);
   }
-  const config = parseConfig({
-    worker: { name: "test", databaseName: "test-db" },
-    pages: [makePage({ template })],
-    monitors: [makeMonitor()],
-  });
-  const worker = createWorker({ config, icons: {}, now: () => TEST_NOW });
+  const worker =
+    customWorker ??
+    createWorker({
+      config: parseConfig({
+        worker: { name: "test", databaseName: "test-db" },
+        pages: [makePage({ template })],
+        monitors: [makeMonitor()],
+      }),
+      icons: {},
+      now: () => TEST_NOW,
+    });
   const response = await worker.fetch(new Request(STATUS_URL), { DB: db }, { waitUntil() {} });
   assert.equal(response.status, 200);
   const body = await response.text();
@@ -172,4 +196,67 @@ it("leaves an unchecked monitor pending on an initially narrow screen", async (t
   const slider = page.getByRole("slider", { name: /API/ });
   await slider.press("Home");
   assert.equal(await slider.getAttribute("aria-valuetext"), "OCT 29 · NO DATA RECORDED");
+});
+
+it("runs the Wrangler-bundled Worker script under its CSP without runtime errors", async (t) => {
+  const workDir = await mkdtemp(join(tmpdir(), "fyr-browser-bundle-"));
+  const outDir = join(workDir, "dist");
+  t.after(() => rm(workDir, { recursive: true, force: true }));
+
+  const config = parseConfig({
+    worker: { name: "fyr-bundle-test", databaseName: "test-db" },
+    pages: [makePage()],
+    monitors: [makeMonitor()],
+  });
+  const entryPath = join(workDir, "index.ts");
+  const wranglerPath = join(workDir, "wrangler.jsonc");
+  const workerImport = JSON.stringify(join(ROOT_DIR, "src", "worker.ts"));
+  await writeFile(
+    entryPath,
+    `import { createWorker } from ${workerImport};
+const worker = createWorker({
+  config: ${JSON.stringify(config)},
+  icons: {},
+  now: () => ${TEST_NOW},
+});
+export default {
+  fetch: (request, env, ctx) => worker.fetch(request, env, ctx),
+  scheduled: (controller, env) => worker.scheduled(controller, env),
+};
+`,
+  );
+  await writeFile(
+    wranglerPath,
+    JSON.stringify({
+      name: "fyr-bundle-test",
+      main: "./index.ts",
+      compatibility_date: "2026-11-26",
+      compatibility_flags: ["global_fetch_strictly_public"],
+    }),
+  );
+
+  const wrangler = createWrangler(ROOT_DIR);
+  const bundled = await wrangler([
+    "deploy",
+    "--dry-run",
+    "--config",
+    wranglerPath,
+    "--outdir",
+    outDir,
+  ]);
+  assert.equal(bundled.ok, true, bundled.stderr || bundled.stdout);
+
+  const workerModule = (await import(pathToFileURL(join(outDir, "index.js")).href)) as {
+    default: WorkerHandler;
+  };
+  const page = await openPage(t, { worker: workerModule.default });
+  const age = page.locator("[data-last-checked]");
+  assert.match((await age.textContent()) ?? "", /4 MIN AGO/);
+  await page.clock.fastForward("01:00");
+  assert.match((await age.textContent()) ?? "", /5 MIN AGO/);
+
+  const slider = page.getByRole("slider", { name: "API 90-day uptime history" });
+  assert.equal(await slider.isDisabled(), false);
+  await slider.press("End");
+  assert.equal(await slider.getAttribute("aria-valuetext"), TODAY);
 });

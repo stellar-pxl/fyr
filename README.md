@@ -28,7 +28,7 @@ Define your services in [`monitors.json`](monitors.json). Fyr stores daily total
 
 ## Why Fyr
 
-- **Built for Cloudflare's free tier ($0/mo).** No VPS to patch, no monthly status-page SaaS bill, and no noisy GitHub Actions commit logs. Ten monitors on a 5-minute cadence use ~5,760 D1 row writes/day (vs. 100k/day free) and 288 cron ticks/day (vs. 100k requests/day free).
+- **Built for Cloudflare's free tier ($0/mo).** No VPS to patch, no monthly status-page SaaS bill, and no noisy GitHub Actions commit logs. Ten monitors on a 5-minute cadence use ~5,760 D1 row writes/day (vs. 100k/day free) and 288 cron ticks/day (vs. 100k requests/day free). Each uncached page view reads up to 91 D1 rows per monitor (vs. 5M rows read/day free), which per-datacenter edge caching keeps low on custom domains.
 - **One config file, many status pages.** Serve multiple custom domains (or a single `workers.dev` page), `/api/status`, and live `/badge.svg` pills from one Worker and one D1 database.
 - **Tiny single-request pages with strict CSP.** Inline CSS and JS are locked to SHA-256 Content-Security-Policy hashes, with one accessible `<input type="range">` + SVG chart per service and OpenGraph cards showing live status.
 - **Real monitoring semantics.** Consecutive-failure thresholds avoid single-blip noise, atomic D1 batches prevent duplicate counts across overlapping cron ticks, overdue detection flags stalled probes, and a transactional D1 outbox retries alerts with outage-before-recovery ordering.

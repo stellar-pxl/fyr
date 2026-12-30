@@ -153,6 +153,7 @@ async function fetchWithRedirects(
       method: monitor.method,
       headers: currentHeaders,
       redirect: "manual",
+      cache: "no-store",
       signal,
     });
 

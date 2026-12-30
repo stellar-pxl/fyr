@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
+import { runInNewContext } from "node:vm";
 import type { PageSnapshot } from "../src/db.ts";
 import { html } from "../src/html.ts";
 import { defineTemplate } from "../src/templates/define.ts";
@@ -466,5 +467,127 @@ describe("shared template helpers", () => {
     assert.equal(formatRelativeTime(TEST_NOW - 5 * 60_000, TEST_NOW), "5 MIN AGO");
     assert.equal(formatRelativeTime(TEST_NOW - 2 * 3600_000, TEST_NOW), "2 HR AGO");
     assert.equal(formatRelativeTime(TEST_NOW - 3 * 86_400_000, TEST_NOW), "3D AGO");
+  });
+
+  it("keeps inline client script formatting helpers self-contained and identical to SSR helpers", () => {
+    const view = buildStatusPageView({
+      page: makePage(),
+      monitors: [makeMonitor()],
+      snapshot: { states: new Map(), dailyStats: new Map() },
+      iconUrl: "/icons/example.svg",
+      nowMs: TEST_NOW,
+    });
+    const rendered = getTemplate("default").render(view);
+    const scriptBody = /<script>([\s\S]*?)<\/script>/.exec(rendered)?.[1];
+    assert.ok(scriptBody);
+    assert.equal(scriptBody.includes("__name("), false);
+
+    // Extract the helper declarations from the client IIFE and verify exact output parity.
+    const helperBlock = scriptBody.match(
+      /function formatRelativeTime[\s\S]*?function formatTickReadout[\s\S]*?\n {2}\}/,
+    )?.[0];
+    assert.ok(helperBlock, "expected inline formatRelativeTime and formatTickReadout functions");
+
+    const clientHelpers = runInNewContext(
+      `(() => {\n${helperBlock}\nreturn { formatRelativeTime, formatTickReadout };\n})()`,
+      {},
+    ) as {
+      formatRelativeTime: typeof formatRelativeTime;
+      formatTickReadout: typeof formatTickReadout;
+    };
+
+    for (const checkedAt of [
+      null,
+      Number.NaN,
+      TEST_NOW + 10_000,
+      TEST_NOW,
+      TEST_NOW - 59_000,
+      TEST_NOW - 60_000,
+      TEST_NOW - 3_599_000,
+      TEST_NOW - 3_600_000,
+      TEST_NOW - 86_399_000,
+      TEST_NOW - 86_400_000,
+      TEST_NOW - 5 * 86_400_000,
+    ]) {
+      assert.equal(
+        clientHelpers.formatRelativeTime(checkedAt, TEST_NOW),
+        formatRelativeTime(checkedAt, TEST_NOW),
+      );
+    }
+
+    for (const bucket of [
+      {
+        day: "2026-11-27",
+        label: "NOV 27",
+        status: "none" as const,
+        totalChecks: 0,
+        upChecks: 0,
+        downChecks: 0,
+        uptimePct: null,
+        avgLatencyMs: null,
+      },
+      {
+        day: "2026-11-27",
+        label: "NOV 27",
+        status: "degraded" as const,
+        totalChecks: 2880,
+        upChecks: 2879,
+        downChecks: 1,
+        uptimePct: 99.97,
+        avgLatencyMs: 42,
+      },
+      {
+        day: "2026-11-27",
+        label: "NOV 27",
+        status: "degraded" as const,
+        totalChecks: 2000,
+        upChecks: 1999,
+        downChecks: 1,
+        uptimePct: 99.95,
+        avgLatencyMs: 42,
+      },
+      {
+        day: "2026-11-27",
+        label: "NOV 27",
+        status: "degraded" as const,
+        totalChecks: 2000,
+        upChecks: 1999,
+        downChecks: 1,
+        uptimePct: 99.94,
+        avgLatencyMs: 42,
+      },
+      {
+        day: "2026-11-27",
+        label: "NOV 27",
+        status: "up" as const,
+        totalChecks: 2000,
+        upChecks: 2000,
+        downChecks: 0,
+        uptimePct: 99.99,
+        avgLatencyMs: 42,
+      },
+      {
+        day: "2026-11-27",
+        label: "NOV 27",
+        status: "degraded" as const,
+        totalChecks: 100,
+        upChecks: 99,
+        downChecks: 1,
+        uptimePct: 99,
+        avgLatencyMs: 35,
+      },
+      {
+        day: "2026-11-27",
+        label: "NOV 27",
+        status: "up" as const,
+        totalChecks: 10,
+        upChecks: 10,
+        downChecks: 0,
+        uptimePct: 100,
+        avgLatencyMs: null,
+      },
+    ]) {
+      assert.equal(clientHelpers.formatTickReadout(bucket), formatTickReadout(bucket));
+    }
   });
 });
