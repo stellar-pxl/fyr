@@ -8,6 +8,7 @@ The defaults are a `GET` every five minutes, an eight-second timeout, HTTP 200, 
 - `GET` can also require a literal `expect.bodyContains` match or a JSON object in `expect.json`. Extra object fields are allowed. Arrays must match in length and order. Body checks read at most 512 KiB.
 - `HEAD` checks the status code only.
 - A timeout, network error, or unmet expectation counts as a failed probe.
+- Probes send `cache: "no-store"` to bypass Cloudflare's Worker cache, and deployed Workers enable `global_fetch_strictly_public` so same-zone checks pass through Cloudflare's public edge (WAF, Access, and Worker routes) rather than hitting the origin directly. If a target sits behind an upstream CDN configured to ignore request cache headers, point the monitor at an uncached health endpoint.
 
 Redirects are off by default. With `followRedirects` enabled, Fyr follows up to five hops and drops custom headers when the origin changes.
 

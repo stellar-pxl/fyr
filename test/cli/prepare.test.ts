@@ -230,6 +230,7 @@ describe("prepare script helpers", () => {
 
       const wranglerRaw = JSON.parse(await readFile(prepared.wranglerPath, "utf8")) as {
         name: string;
+        compatibility_flags: string[];
         workers_dev: boolean;
         preview_urls: boolean;
         d1_databases: {
@@ -241,6 +242,7 @@ describe("prepare script helpers", () => {
         routes?: { pattern: string; custom_domain: boolean }[];
       };
       assert.equal(wranglerRaw.name, "fyr-test");
+      assert.deepEqual(wranglerRaw.compatibility_flags, ["global_fetch_strictly_public"]);
       assert.equal(wranglerRaw.workers_dev, false);
       assert.equal(wranglerRaw.preview_urls, false);
       assert.deepEqual(wranglerRaw.d1_databases, [
@@ -373,9 +375,11 @@ describe("prepare script helpers", () => {
     });
     assert.equal(wrangler.workers_dev, false);
     assert.equal(wrangler.preview_urls, false);
+    assert.deepEqual(wrangler.compatibility_flags, ["global_fetch_strictly_public"]);
     assert.deepEqual(wrangler.triggers, { crons: ["*/5 * * * *"] });
 
     const localWrangler = buildWranglerConfig(config, { includeRoutes: false });
+    assert.deepEqual(localWrangler.compatibility_flags, ["global_fetch_strictly_public"]);
     assert.equal("routes" in localWrangler, false);
     assert.equal("database_id" in localWrangler.d1_databases[0], false);
 
