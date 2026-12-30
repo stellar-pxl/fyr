@@ -25,7 +25,19 @@ after(async () => browser?.close());
 
 async function openPage(
   t: TestContext,
-  { template = "default", width = 980, pending = false, js = true } = {},
+  {
+    template = "default",
+    width = 980,
+    pending = false,
+    js = true,
+    worker: customWorker,
+  }: {
+    template?: string;
+    width?: number;
+    pending?: boolean;
+    js?: boolean;
+    worker?: WorkerHandler;
+  } = {},
 ) {
   const { db, raw } = createMemorySqlDatabase();
   t.after(() => raw.close());
@@ -38,12 +50,17 @@ async function openPage(
     raw.exec(`INSERT INTO daily_stats (monitor_id, day, total_checks, up_checks, down_checks, latency_sum_ms)
       VALUES ('api', '2026-11-27', 100, 99, 1, 3500)`);
   }
-  const config = parseConfig({
-    worker: { name: "test", databaseName: "test-db" },
-    pages: [makePage({ template })],
-    monitors: [makeMonitor()],
-  });
-  const worker = createWorker({ config, icons: {}, now: () => TEST_NOW });
+  const worker =
+    customWorker ??
+    createWorker({
+      config: parseConfig({
+        worker: { name: "test", databaseName: "test-db" },
+        pages: [makePage({ template })],
+        monitors: [makeMonitor()],
+      }),
+      icons: {},
+      now: () => TEST_NOW,
+    });
   const response = await worker.fetch(new Request(STATUS_URL), { DB: db }, { waitUntil() {} });
   assert.equal(response.status, 200);
   const body = await response.text();
@@ -184,11 +201,7 @@ it("leaves an unchecked monitor pending on an initially narrow screen", async (t
 it("runs the Wrangler-bundled Worker script under its CSP without runtime errors", async (t) => {
   const workDir = await mkdtemp(join(tmpdir(), "fyr-browser-bundle-"));
   const outDir = join(workDir, "dist");
-  const { db, raw } = createMemorySqlDatabase();
-  t.after(async () => {
-    raw.close();
-    await rm(workDir, { recursive: true, force: true });
-  });
+  t.after(() => rm(workDir, { recursive: true, force: true }));
 
   const config = parseConfig({
     worker: { name: "fyr-bundle-test", databaseName: "test-db" },
@@ -236,49 +249,7 @@ export default {
   const workerModule = (await import(pathToFileURL(join(outDir, "index.js")).href)) as {
     default: WorkerHandler;
   };
-  raw
-    .prepare(
-      "INSERT INTO monitor_state (monitor_id, status, last_checked_at) VALUES ('api', 'up', ?)",
-    )
-    .run(TEST_NOW);
-  raw.exec(`INSERT INTO daily_stats (monitor_id, day, total_checks, up_checks, down_checks, latency_sum_ms)
-    VALUES ('api', '2026-11-27', 100, 99, 1, 3500)`);
-
-  const response = await workerModule.default.fetch(
-    new Request(STATUS_URL),
-    { DB: db },
-    { waitUntil() {} },
-  );
-  assert.equal(response.status, 200);
-  const body = await response.text();
-  const headers = Object.fromEntries(response.headers);
-
-  const page = await browser.newPage({ viewport: { width: 980, height: 900 } });
-  page.setDefaultTimeout(5000);
-  const errors: string[] = [];
-  t.after(async () => {
-    await page.close();
-    assert.deepEqual(errors, []);
-  });
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(msg.text());
-  });
-  await page.route("**/*", (route) => {
-    const url = route.request().url();
-    if (url === STATUS_URL) return route.fulfill({ body, headers });
-    if (url === `${STATUS_URL}icons/fyr-default.svg`) {
-      return route.fulfill({
-        contentType: "image/svg+xml",
-        body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
-      });
-    }
-    errors.push(url);
-    return route.abort();
-  });
-
-  await page.clock.install({ time: new Date(TEST_NOW + 4 * 60_000) });
-  await page.goto(STATUS_URL);
+  const page = await openPage(t, { worker: workerModule.default });
   const age = page.locator("[data-last-checked]");
   assert.match((await age.textContent()) ?? "", /4 MIN AGO/);
   await page.clock.fastForward("01:00");
