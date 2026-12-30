@@ -1,9 +1,28 @@
-import { formatRelativeTime, formatTickReadout } from "../helpers.ts";
-
+// Keep formatRelativeTime and formatTickReadout in sync with src/templates/helpers.ts
+// (verified by test/templates.test.ts) instead of serializing Worker functions with .toString().
 export const CLIENT_SCRIPT = `(() => {
-  const formatRelativeTime = ${formatRelativeTime.toString()};
+  function formatRelativeTime(checkedAtMs, nowMs) {
+    if (checkedAtMs === null || !Number.isFinite(checkedAtMs)) return "PENDING FIRST RUN";
+    const elapsedSec = Math.max(0, Math.floor((nowMs - checkedAtMs) / 1000));
+    if (elapsedSec < 60) return "JUST NOW";
+    if (elapsedSec < 3600) return Math.floor(elapsedSec / 60) + " MIN AGO";
+    if (elapsedSec < 86400) return Math.floor(elapsedSec / 3600) + " HR AGO";
+    return Math.floor(elapsedSec / 86400) + "D AGO";
+  }
 
-  const formatTickReadout = ${formatTickReadout.toString()};
+  function formatTickReadout(day) {
+    if (day.totalChecks === 0) return day.label + " · NO DATA RECORDED";
+    const pct =
+      day.uptimePct !== null
+        ? day.downChecks > 0 && day.uptimePct >= 99.95
+          ? 99.9
+          : day.uptimePct
+        : null;
+    const uptimePart = pct !== null ? pct.toFixed(1) + "% UP" : "";
+    const latencyPart = day.avgLatencyMs !== null ? " · " + day.avgLatencyMs + " MS" : "";
+    return day.label + " · " + uptimePart + " · " + day.upChecks + "/" + day.totalChecks + " CHECKS" + latencyPart;
+  }
+
   const days = document.querySelector("[data-days]")?.dataset.days.split("|") || [];
   const mobile = days.length && matchMedia("(max-width: 640px)");
 
