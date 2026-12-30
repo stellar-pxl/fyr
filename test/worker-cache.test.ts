@@ -28,14 +28,20 @@ function createMemoryCache() {
 }
 
 describe("Edge caching", () => {
-  it("leaves a HEAD request uncached before the first check", async (t) => {
+  it("caches a HEAD request with the minimum TTL before the first check and skips caching on previews", async (t) => {
     const { cache, putKeys } = createMemoryCache();
     const { request } = createTestWorker(t, { cache });
     const response = await request("https://status.alpha.example/", "HEAD");
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("cache-control"), "public, max-age=0, s-maxage=15");
     assert.equal(await response.text(), "");
-    assert.equal(putKeys.length, 0);
+    assert.deepEqual(putKeys, ["GET https://status.alpha.example/"]);
+
+    const previewHead = await request("http://localhost:8787/", "HEAD");
+    assert.equal(previewHead.status, 200);
+    assert.equal(previewHead.headers.get("cache-control"), "no-store");
+    assert.equal(await previewHead.text(), "");
+    assert.equal(putKeys.length, 1);
   });
 
   it("reuses a canonical GET entry across query strings and HEAD requests", async (t) => {
@@ -176,9 +182,17 @@ describe("Cache lifetime", () => {
     services: [],
   };
 
-  it("does not cache an unknown status or a page without a scheduled check", () => {
-    assert.equal(computeCacheTtlSeconds({ ...baseView, overallStatus: "unknown" }), 0);
-    assert.equal(computeCacheTtlSeconds({ ...baseView, nextCheckAt: null }), 0);
+  it("uses the minimum TTL for unknown status or unscheduled pages, still clamped by UTC midnight", () => {
+    assert.equal(computeCacheTtlSeconds({ ...baseView, overallStatus: "unknown" }), 15);
+    assert.equal(computeCacheTtlSeconds({ ...baseView, nextCheckAt: null }), 15);
+    const midnight = TEST_NOW + 12 * 3_600_000;
+    const unknownNearMidnight = {
+      ...baseView,
+      overallStatus: "unknown" as const,
+      generatedAt: midnight - 7_500,
+    };
+    assert.equal(computeCacheTtlSeconds(unknownNearMidnight, midnight - 7_500), 7);
+    assert.equal(computeCacheTtlSeconds(unknownNearMidnight, midnight - 999), 0);
   });
 
   it("expires daily history at UTC midnight even inside the usual minimum TTL", () => {
@@ -228,5 +242,41 @@ describe("Cache lifetime", () => {
 
     const fiveRes = await request("https://status.five.dev/api/status");
     assert.equal(fiveRes.headers.get("cache-control"), "public, max-age=0, s-maxage=255");
+  });
+
+  it("queries only the requested monitor for single-service badges and uses its own TTL", async (t) => {
+    let now = TEST_NOW;
+    const config = parseConfig({
+      worker: { name: "fyr", databaseName: "fyr-db" },
+      pages: [{ host: "status.mixed.dev", title: "Mixed", groups: ["mixed"] }],
+      monitors: [
+        makeMonitor({ id: "fast", name: "Fast API", group: "mixed", intervalMinutes: 5 }),
+        makeMonitor({ id: "slow", name: "Slow Batch", group: "mixed", intervalMinutes: 30 }),
+      ],
+    });
+    const { db, request, tick } = createTestWorker(t, { config, now: () => now });
+    await tick();
+
+    const boundArgs: unknown[][] = [];
+    const originalPrepare = db.prepare.bind(db);
+    t.mock.method(db, "prepare", (query: string) => {
+      const stmt = originalPrepare(query);
+      const originalBind = stmt.bind.bind(stmt);
+      return {
+        ...stmt,
+        bind(...values: unknown[]) {
+          boundArgs.push(values);
+          return originalBind(...values);
+        },
+      };
+    });
+
+    now = TEST_NOW + 60_000;
+    const badge = await request("https://status.mixed.dev/badge.svg?service=slow");
+    assert.equal(badge.status, 200);
+    assert.equal(badge.headers.get("cache-control"), "public, max-age=0, s-maxage=1755");
+    assert.ok((await badge.text()).includes("SLOW BATCH"));
+    assert.ok(boundArgs.length > 0);
+    assert.ok(boundArgs.every((args) => args.includes("slow") && !args.includes("fast")));
   });
 });

@@ -173,7 +173,7 @@ describe("scheduled monitoring", () => {
     assert.equal(overdue.services[0]?.stale, true);
     assert.deepEqual(overdue.heroDays, initial.heroDays);
     const page = await read("/");
-    assert.equal(page.headers.get("cache-control"), "no-store");
+    assert.equal(page.headers.get("cache-control"), "public, max-age=0, s-maxage=15");
     assert.match(await page.text(), /OVERDUE/);
 
     now = midnight + 3 * MINUTE;

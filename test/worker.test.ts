@@ -23,7 +23,7 @@ describe("Worker responses", () => {
     });
 
     const beforeChecks = await request("https://status.alpha.example/");
-    assert.equal(beforeChecks.headers.get("cache-control"), "no-store");
+    assert.equal(beforeChecks.headers.get("cache-control"), "public, max-age=0, s-maxage=15");
     assert.equal(probedUrls.length, 0);
     await tick();
     assert.equal(probedUrls.length, 2);
