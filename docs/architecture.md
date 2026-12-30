@@ -38,7 +38,7 @@ The hostname selects a page. Its groups select monitors in configuration order. 
 - `GET /api/status` returns the [same data as JSON](../src/status.ts), including the 90-day history. Public responses allow cross-origin reads and include `X-Robots-Tag: noindex`.
 - `GET /badge.svg` renders a [sandboxed SVG status pill](../src/badge.ts) for the page or a single configured service (`?service=<monitor-id>`), with the same edge cache lifetime and cross-origin headers. Single-service badges query D1 only for that monitor.
 
-Live responses can be cached at the edge until shortly after the earliest check is due, up to the fastest monitor interval. Pages with unknown overall status (before the first check or when overdue) use the 15-second minimum TTL instead of bypassing cache completely, and all TTLs still yield to UTC midnight when the history window changes. Local previews and 503 responses use `no-store`. Note that Cloudflare's Cache API (`caches.default`) applies only on custom domains; requests to `*.workers.dev` bypass edge caching and read up to 91 D1 rows per monitor per view.
+Live responses can be cached at the edge until shortly after the earliest check is due, up to the fastest monitor interval. Pages with unknown overall status (before the first check or when overdue) use the 15-second minimum TTL instead of bypassing cache completely, and all TTLs still yield to UTC midnight when the history window changes. Local previews and 503 responses use `no-store`. Each uncached page view reads up to 91 D1 rows per monitor (1 state row plus up to 90 daily totals), and Cloudflare's Cache API is scoped per datacenter (a custom domain is recommended for reliable edge caching).
 
 ## Customization
 

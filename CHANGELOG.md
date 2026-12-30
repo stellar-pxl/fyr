@@ -2,6 +2,17 @@
 
 All notable changes to Fyr are documented in this file.
 
+## Unreleased
+
+### Changed
+
+- **Record every failed probe in daily uptime history.** Previously, failures below `failureThreshold` were skipped from `daily_stats`, allowing flaky services to display 100% uptime. Every accepted failure is now counted in daily history while `failureThreshold` continues to gate status transitions and alerts. Historical days recorded before upgrading keep their existing totals.
+- **Stop labeling single red days as outages.** Single red days now display `<N> FAILED CHECK(S)` instead of `1 OUTAGE`, and non-stale unconfirmed services with no successful checks in the window keep `AWAITING CONFIRMATION`.
+- **Enable `global_fetch_strictly_public` in generated Wrangler configs.** Same-zone probes now traverse Cloudflare WAF, Access, and Worker routes rather than hitting the origin directly. If your WAF or Access policies block monitor requests, allowlist your configured `userAgent` or probe headers before upgrading.
+- **Bypass Cloudflare's cache for external probes.** Probe requests (including redirect hops) now pass `cache: "no-store"`. For targets behind Cloudflare or another CDN, continue pointing monitors at an uncached health endpoint.
+- **Reduce D1 read pressure on uncached views.** Unknown/pending/overdue live pages now cache for the 15-second minimum TTL (clamped by UTC midnight) instead of `no-store`, and single-service `/badge.svg?service=<id>` requests query D1 only for that monitor.
+- **Remove `Function.toString()` from the inline client script.** Client formatting helpers are now self-contained inline JS verified against SSR helpers and tested through a Wrangler dry-run bundle in Playwright.
+
 ## 1.0.0 - 2026-12-28
 
 Initial public release.
