@@ -73,7 +73,7 @@ describe("view builder and default template rendering", () => {
     assert.equal(outageView.overallStatus, "outage");
     assert.equal(outageView.siteHost, null);
     assert.equal(outageView.services[0]?.summary, "2 INCIDENT DAYS · LAST NOV 27");
-    assert.equal(outageView.services[1]?.summary, "1 OUTAGE · NOV 27");
+    assert.equal(outageView.services[1]?.summary, "10 FAILED CHECKS · NOV 27");
     assert.equal(outageView.heroDays.at(-1)?.status, "down");
     const outageHtml = template.render(outageView);
     assert.ok(outageHtml.includes("MAJOR SERVICE OUTAGE"));
@@ -289,5 +289,86 @@ describe("view builder and default template rendering", () => {
     });
     assert.equal(partialUncheckedView.nextCheckAt, now);
     assert.equal(partialUncheckedView.overallStatus, "unknown");
+  });
+
+  it("summarizes unconfirmed initial failures as awaiting confirmation and avoids labeling unconfirmed failed days as outages", () => {
+    const firstFailurePending = buildStatusPageView({
+      page: PAGE,
+      monitors: [MON_A],
+      snapshot: {
+        states: new Map([["api", makeState("api", "unknown", TEST_NOW - 60_000, null)]]),
+        dailyStats: new Map([["api", [makeDay("api", "2026-11-27", 0, 1, 500)]]]),
+      },
+      iconUrl: "/icons/example.svg",
+      nowMs: TEST_NOW,
+    });
+    assert.equal(firstFailurePending.services[0]?.status, "unknown");
+    assert.equal(firstFailurePending.services[0]?.uptimePct, 0);
+    assert.equal(firstFailurePending.services[0]?.summary, "AWAITING CONFIRMATION");
+
+    const singleBlipAfterMidnight = buildStatusPageView({
+      page: PAGE,
+      monitors: [MON_A],
+      snapshot: {
+        states: new Map([["api", makeState("api", "up", TEST_NOW - 60_000, 35)]]),
+        dailyStats: new Map([["api", [makeDay("api", "2026-11-27", 5, 1, 50)]]]),
+      },
+      iconUrl: "/icons/example.svg",
+      nowMs: TEST_NOW,
+    });
+    assert.equal(singleBlipAfterMidnight.services[0]?.status, "up");
+    assert.equal(singleBlipAfterMidnight.services[0]?.summary, "1 FAILED CHECK · NOV 27");
+    assert.equal(singleBlipAfterMidnight.services[0]?.summary.includes("OUTAGE"), false);
+
+    const twoHourlyBlips = buildStatusPageView({
+      page: PAGE,
+      monitors: [makeMonitor({ intervalMinutes: 60 })],
+      snapshot: {
+        states: new Map([["api", makeState("api", "up", TEST_NOW - 60_000, 35)]]),
+        dailyStats: new Map([["api", [makeDay("api", "2026-11-27", 22, 2, 50)]]]),
+      },
+      iconUrl: "/icons/example.svg",
+      nowMs: TEST_NOW,
+    });
+    assert.equal(twoHourlyBlips.services[0]?.status, "up");
+    assert.equal(twoHourlyBlips.services[0]?.summary, "2 FAILED CHECKS · NOV 27");
+
+    // Stale unconfirmed failures and unconfirmed failures after prior successes still summarize history.
+    const staleUnknown = buildStatusPageView({
+      page: PAGE,
+      monitors: [MON_A],
+      snapshot: {
+        states: new Map([["api", makeState("api", "unknown", TEST_NOW - 15 * 60_000, null)]]),
+        dailyStats: new Map([["api", [makeDay("api", "2026-11-27", 0, 1, 500)]]]),
+      },
+      iconUrl: "/icons/example.svg",
+      nowMs: TEST_NOW,
+    });
+    assert.equal(staleUnknown.services[0]?.stale, true);
+    assert.equal(staleUnknown.services[0]?.summary, "1 FAILED CHECK · NOV 27");
+
+    const unknownAfterSuccess = buildStatusPageView({
+      page: PAGE,
+      monitors: [MON_A],
+      snapshot: {
+        states: new Map([["api", makeState("api", "unknown", TEST_NOW - 60_000, null)]]),
+        dailyStats: new Map([["api", [makeDay("api", "2026-11-27", 5, 1, 50)]]]),
+      },
+      iconUrl: "/icons/example.svg",
+      nowMs: TEST_NOW,
+    });
+    assert.equal(unknownAfterSuccess.services[0]?.summary, "1 FAILED CHECK · NOV 27");
+
+    const legacyDegraded = buildStatusPageView({
+      page: PAGE,
+      monitors: [MON_A],
+      snapshot: {
+        states: new Map([["api", makeState("api", "degraded", TEST_NOW - 60_000, null)]]),
+        dailyStats: new Map([["api", [makeDay("api", "2026-11-27", 0, 1, 500)]]]),
+      },
+      iconUrl: "/icons/example.svg",
+      nowMs: TEST_NOW,
+    });
+    assert.equal(legacyDegraded.services[0]?.summary, "AWAITING CONFIRMATION");
   });
 });
