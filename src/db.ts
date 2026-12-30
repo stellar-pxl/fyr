@@ -88,10 +88,6 @@ ${DUE_GUARD}`;
 const UPSERT_DAILY_SQL = `INSERT INTO daily_stats (monitor_id, day, total_checks, up_checks, down_checks, latency_sum_ms)
 SELECT ?, ?, 1, ?, ?, ?
 WHERE changes() > 0
-  AND EXISTS (
-    SELECT 1 FROM monitor_state
-    WHERE monitor_id = ? AND last_checked_at = ? AND (? = 1 OR status = 'down')
-  )
 ON CONFLICT (monitor_id, day) DO UPDATE SET
   total_checks = total_checks + 1,
   up_checks = up_checks + excluded.up_checks,
@@ -176,7 +172,7 @@ export async function loadLastScheduledTimes(
   return times;
 }
 
-// The preceding daily rollup changes exactly one row for an accepted, confirmed check.
+// The preceding daily rollup changes exactly one row for an accepted check.
 // Write notifications in the same transaction so a crash cannot lose the transition.
 const ENQUEUE_ALERTS_SQL = `INSERT INTO alert_outbox
   (alert_id, adapter, url_env, monitor_id, previous_status, status, checked_at,
@@ -272,9 +268,6 @@ export async function recordCheckResults(
           result.ok ? 1 : 0,
           result.ok ? 0 : 1,
           result.latencyMs,
-          result.monitorId,
-          result.checkedAt,
-          result.ok ? 1 : 0,
         ),
     );
     if (targets) batch.push(db.prepare(ENQUEUE_ALERTS_SQL).bind(targets, result.monitorId));

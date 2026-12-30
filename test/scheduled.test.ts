@@ -221,7 +221,8 @@ describe("scheduled monitoring", () => {
     assert.equal(pending.overallStatus, "unknown");
     assert.equal(pending.services[0]?.stale, false);
     assert.equal(pending.services[0]?.lastLatencyMs, null);
-    assert.equal(pending.heroDays.at(-1)?.totalChecks, 1);
+    assert.equal(pending.heroDays.at(-1)?.totalChecks, 2);
+    assert.equal(pending.heroDays.at(-1)?.downChecks, 1);
     assert.equal((await check(15, 200)).overallStatus, "operational");
     assert.deepEqual(events, []);
     assert.equal((await check(25, 503)).overallStatus, "unknown");
@@ -303,9 +304,12 @@ describe("scheduled monitoring", () => {
     await a;
     second.resolve(new Response(null, { status: 503 }));
     await b;
-    const state = (await loadPageSnapshot(db, ["api"], utcDayKey(now))).states.get("api");
+    const snapshot = await loadPageSnapshot(db, ["api"], utcDayKey(now));
+    const state = snapshot.states.get("api");
     assert.equal(consecutiveFailures(raw, "api"), 1);
     assert.equal(state?.status, "unknown");
+    assert.equal(snapshot.dailyStats.get("api")?.[0]?.total_checks, 1);
+    assert.equal(snapshot.dailyStats.get("api")?.[0]?.down_checks, 1);
     assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM alert_outbox").get()?.n, 0);
   });
 
